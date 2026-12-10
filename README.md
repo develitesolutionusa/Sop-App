@@ -13,19 +13,20 @@ for the full product brief and [PROGRESS.md](PROGRESS.md) for the current phase.
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the values (Supabase arrives in Phase 2)
+cp .env.example .env.local   # then fill in the values (Neon and Better Auth values are needed from Phase 2)
 npm run dev                  # http://localhost:3000
 ```
 
 ## Environment variables
 
-| Name                            | Purpose                                              | Browser-visible |
-| ------------------------------- | ---------------------------------------------------- | --------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Supabase project URL                                 | yes             |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable (anon) key                      | yes             |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server-only admin key. Never expose it.              | no              |
-| `ADMIN_EMAIL`                   | The one account that always gets the admin dashboard | no              |
-| `NEXT_PUBLIC_APP_NAME`          | Name shown in the header and page titles             | yes             |
+| Name                   | Purpose                                              | Browser-visible |
+| ---------------------- | ---------------------------------------------------- | --------------- |
+| `DATABASE_URL`         | Neon Postgres connection string. Server only.        | no              |
+| `BETTER_AUTH_SECRET`   | Signs Better Auth sessions. Long random value.       | no              |
+| `BETTER_AUTH_URL`      | Public base URL of the app                           | no              |
+| `NEXT_PUBLIC_APP_URL`  | Same base URL, safe for the browser                  | yes             |
+| `ADMIN_EMAIL`          | The one account that always gets the admin dashboard | no              |
+| `NEXT_PUBLIC_APP_NAME` | Name shown in the header and page titles             | yes             |
 
 ## Scripts
 

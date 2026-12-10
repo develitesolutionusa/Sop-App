@@ -31,4 +31,14 @@ Log of technical choices and any place where the docs differed from AGENTS.md.
 
 ## Open items
 
-- None blocking. Supabase arrives in Phase 2.
+- None blocking. Neon and Better Auth are set up in Phase 2 and Phase 3.
+
+## Backend change (after Phase 1)
+
+- **Backend is Next.js only.** Server actions and route handlers do all backend work.
+- **Database: Neon Postgres**, AWS US East 2 (Ohio), for the US store in Chicago. Replaces Supabase.
+- **Auth: Better Auth** mounted at `app/api/auth/[...all]/route.ts`. Replaces Supabase Auth.
+- **Realtime: Neon Realtime** for live check-offs. **File storage: Neon Object Storage** for photos.
+- **Functions and AI Gateway: not used.**
+- Because Neon has no `auth.uid()`, authorization is enforced in the Next.js server layer, with RLS driven by per-transaction session settings. Confirm the pattern in Phase 2.
+- AGENTS.md updated to match. Its earlier Supabase references were replaced.

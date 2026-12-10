@@ -11,7 +11,7 @@ Read this whole file before writing any code. Work **one phase at a time**, in o
 ### 0.1 Always use the latest official docs
 - Before using any library, check its **current official documentation** (use the docs MCP / web search if available, e.g. Context7). Do not rely on memory for APIs, config formats, or CLI flags.
 - Install the **latest stable** versions (`npm install <pkg>@latest`). Never pin to an old major version without a written reason in `DECISIONS.md`.
-- Never use deprecated packages or APIs. Examples to avoid: `@supabase/auth-helpers-nextjs` (use `@supabase/ssr`), Next.js Pages Router patterns (use App Router), `getSession()` for server-side auth checks (use `getUser()` / `getClaims()` per current Supabase docs).
+- Never use deprecated packages or APIs. Examples to avoid: Lucia Auth (deprecated, use Better Auth), `next-auth` v4 patterns for new code (use Better Auth), Next.js Pages Router patterns (use App Router), and `getSession()`-style checks that trust unverified cookies on the server (verify the session with the auth library's server API on every protected request).
 - If the docs disagree with this file, follow the docs and note the difference in `DECISIONS.md`.
 
 ### 0.2 Coding best practices
@@ -19,7 +19,7 @@ Read this whole file before writing any code. Work **one phase at a time**, in o
 - Validate **every** input on the server with **Zod** (forms, server actions, route handlers, URL params).
 - Keep business logic out of UI components. Put it in `lib/` (pure functions) and `server/` (data access).
 - Small, focused components. One component per file. Name files in kebab-case.
-- No secrets in client code. Only `NEXT_PUBLIC_*` variables may reach the browser. The Supabase **service role key is server-only**.
+- No secrets in client code. Only `NEXT_PUBLIC_*` variables may reach the browser. The database connection string and `BETTER_AUTH_SECRET` are server-only.
 - Handle loading, empty, and error states for every screen. Errors explain what happened and how to fix it.
 - Accessibility: semantic HTML, labels on every input, visible focus rings, 44×44px minimum touch targets (tablet use), color contrast WCAG AA, `prefers-reduced-motion` respected.
 - Write tests as you go (see each phase). Lint and typecheck must pass with zero errors.
@@ -90,38 +90,45 @@ Closing checklist:
 
 Verify current versions and setup steps in the official docs before installing.
 
-- **Framework:** Next.js (latest, App Router, Server Components, Server Actions), React, TypeScript (strict)
+- **Framework and backend:** Next.js (latest, App Router, Server Components, Server Actions, Route Handlers). Next.js is the only backend. There is no separate API server and no Supabase.
+- **Language:** React, TypeScript (strict)
+- **Database:** **Neon Postgres**, region **AWS US East 2 (Ohio)**. Access from Next.js server code only, using the current Neon serverless driver or the Neon-recommended ORM (see Phase 2 for the choice recorded in `DECISIONS.md`).
+- **Auth:** **Better Auth** (latest), mounted in Next.js. Email + password, email verification, password reset, and database-backed sessions stored in Neon.
+- **Realtime:** **Neon Realtime** (live query results) for the live check-off updates in Phase 4. Verify the current API in the Neon docs before use.
+- **File storage:** **Neon Object Storage** for check-off photos (`requires_photo`). Verify the current API in the Neon docs before use.
 - **Styling/UI:** Tailwind CSS (latest), shadcn/ui, lucide-react icons, Sonner for toasts
 - **Forms:** React Hook Form + Zod (`@hookform/resolvers`)
-- **Backend:** Supabase — Auth (email + password, email confirmation, password reset), Postgres, Row Level Security, Realtime
-- **Supabase client:** `@supabase/ssr` (browser + server clients, middleware/proxy session refresh per current docs)
 - **Dates:** `date-fns` + `date-fns-tz` (or `@date-fns/tz`, whichever the current docs recommend)
 - **Charts:** Recharts (or shadcn charts)
 - **Tables:** TanStack Table
 - **Exports:** CSV (built in), PDF via `@react-pdf/renderer` or a server route
 - **Testing:** Vitest + Testing Library (unit), Playwright (end-to-end)
 - **Quality:** ESLint (current Next.js config), Prettier, Husky + lint-staged
-- **Hosting:** Netlify (or Vercel). Database on Supabase.
+- **Hosting:** Netlify (or Vercel). Database on Neon, in the same region as the app where possible.
 - **PWA:** web app manifest + service worker (use the approach the current Next.js docs recommend). Must pass "installable" checks so it can be packaged as an APK with PWABuilder.
 
 ### 2.1 Environment variables (`.env.local`, never committed; provide `.env.example`)
 ```
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=        # or the publishable key, per current Supabase docs
-SUPABASE_SERVICE_ROLE_KEY=            # server only
+DATABASE_URL=                         # Neon connection string, server only
+BETTER_AUTH_SECRET=                   # server only, long random value
+BETTER_AUTH_URL=                      # public base URL of the app, e.g. http://localhost:3000
+NEXT_PUBLIC_APP_URL=                  # same as BETTER_AUTH_URL, safe for the browser
 ADMIN_EMAIL=development.elitesolutionusa@gmail.com
 NEXT_PUBLIC_APP_NAME=Store SOP
 ```
+Email sending for verification and password reset needs an email provider. Choose one in Phase 3 and add its key here (server only).
 
 ---
 
-## 3. Data model (Supabase Postgres)
+## 3. Data model (Neon Postgres)
 
-Create everything with **SQL migrations** in `supabase/migrations/`. Enable **RLS on every table**. Generate TypeScript types from the database (`supabase gen types`).
+Create everything with **SQL migrations** in `db/migrations/`. Generate TypeScript types from the schema (per the chosen ORM or tool in `DECISIONS.md`).
+
+Better Auth owns its own tables (`user`, `session`, `account`, `verification`). Its user ids are **text**, so every app table that references a user uses `text`, not `uuid`. Confirm the exact table and column names against the current Better Auth docs in Phase 3.
 
 ```
 profiles
-  id uuid pk references auth.users on delete cascade
+  id text pk references user(id) on delete cascade
   full_name text not null
   email text not null unique
   phone text null
@@ -130,7 +137,7 @@ profiles
   avatar_url text null
   created_at timestamptz default now()
   approved_at timestamptz null
-  approved_by uuid null references profiles
+  approved_by text null references profiles
 
 store_settings (single row)
   id int pk default 1 check (id = 1)
@@ -164,20 +171,20 @@ tasks
 task_completions
   id uuid pk
   task_id uuid not null references tasks
-  completed_by uuid not null references profiles
+  completed_by text not null references profiles
   store_date date not null                    -- local date in store timezone
   scheduled_time_snapshot time not null
   task_title_snapshot text not null
   completed_at timestamptz not null default now()   -- server time
   note text null
-  photo_path text null                        -- Supabase Storage path
+  photo_path text null                        -- Neon Object Storage key
   undone_at timestamptz null
-  undone_by uuid null references profiles
+  undone_by text null references profiles
   unique (task_id, store_date) where undone_at is null   -- partial unique index
 
 audit_log
   id bigserial pk
-  actor_id uuid references profiles
+  actor_id text references profiles
   action text not null            -- e.g. 'task.created', 'employee.approved', 'completion.undone'
   entity text not null
   entity_id text
@@ -185,13 +192,14 @@ audit_log
   created_at timestamptz default now()
 ```
 
-### 3.1 Database rules
-- A trigger on `auth.users` insert creates the `profiles` row. If the email equals the admin email (store it in a private config table or a Postgres setting, not hard-coded in client code), set `role='admin'` and `status='active'`; otherwise `role='employee'`, `status='pending'`.
-- Users can **never** change their own `role` or `status` (enforce with RLS + a trigger).
-- Completions are created through a **Postgres function or server action** that sets `completed_by = auth.uid()`, `completed_at = now()`, computes `store_date` in the store timezone, and copies the snapshots. The client never sends the timestamp or the user id.
-- Use a helper `is_admin()` SQL function (security definer, stable) inside RLS policies.
+### 3.1 Database and server rules
+- **Profile creation:** when Better Auth creates a user, a server-side database hook creates the `profiles` row. If the email equals `ADMIN_EMAIL` (compared case-insensitively, read from env on the server only), set `role='admin'` and `status='active'`. Otherwise set `role='employee'` and `status='pending'`. Do not hard-code the admin email in client code.
+- **Users can never change their own `role` or `status`.** Enforce this in two places: the server code never accepts those fields from the client, and the database role used by the app has no column-level UPDATE privilege on `profiles.role` and `profiles.status`. Only a dedicated admin code path can change them, and it writes an audit row.
+- **Authorization happens on the server.** Every server action and route handler verifies the session with Better Auth's server API, loads the profile, and checks role and status before any data access. The client never sends a user id, role, or timestamp.
+- **Completions** are created through a single server function (or a Postgres function it calls) that sets `completed_by` from the verified session, sets `completed_at = now()`, computes `store_date` in the store timezone, and copies the scheduled time and title snapshots.
+- **Row Level Security:** enable RLS on every table. The app sets the current user id and role per transaction (for example with `set_config('app.user_id', ..., true)`). Policies and an `is_admin()` helper (security definer, stable) read those settings. Confirm the exact pattern against the current Neon RLS docs in Phase 2, and record it in `DECISIONS.md`.
 
-### 3.2 RLS policies (summary)
+### 3.2 Access rules (summary)
 | Table | Employee (active) | Admin |
 |---|---|---|
 | profiles | read own row | read/update all |
@@ -200,7 +208,7 @@ audit_log
 | task_completions | read all for today (to see what's done), insert own, undo own within `undo_minutes` | full, including undo any |
 | audit_log | none | read |
 
-Write SQL tests (or Playwright tests) proving an employee cannot read other users' profiles, change their role, insert a completion for someone else, or edit tasks.
+Write tests (SQL tests or Playwright tests) proving an employee cannot read other users' profiles, change their role, insert a completion for someone else, or edit tasks.
 
 ---
 
@@ -225,8 +233,8 @@ The app is used on a tablet at the counter, often quickly, by busy staff. It mus
 ### 5.1 Public (auth) pages
 - `/sign-in` — email + password, "Forgot password?" link, link to Sign up.
 - `/sign-up` — full name, email, phone (optional), password, confirm password. Strong password rules shown live. After sign up: "Check your email to confirm, then wait for the owner to approve your account."
-- `/forgot-password` and `/reset-password` — Supabase password reset flow.
-- `/auth/confirm` — handles the email confirmation link (per current Supabase SSR docs).
+- `/forgot-password` and `/reset-password` — Better Auth password reset flow.
+- Email verification link — handled by Better Auth's route handler (`app/api/auth/[...all]/route.ts`), then redirects to `/sign-in`.
 - `/pending` — shown to pending users. `/deactivated` — shown to deactivated users.
 - After sign in: route by role. Admin → `/admin`. Active employee → `/app`.
 
@@ -234,7 +242,7 @@ The app is used on a tablet at the counter, often quickly, by busy staff. It mus
 - **Today:** tabs or cards for each active checklist (Opening, Closing, custom). Progress (e.g. 7 / 13 done). Each task row shows time, title, status badge, and either "Mark done" or "Done by Ali at 10:42 AM".
 - **Mark done flow:** tap → confirm sheet (shows task, optional note field, photo upload if `requires_photo`) → save → success toast. Optimistic UI with rollback on error.
 - **Undo:** own check-off within `undo_minutes`; after that, only admin can undo.
-- **Realtime:** if another employee marks a task on another tablet, the list updates live (Supabase Realtime).
+- **Realtime:** if another employee marks a task on another tablet, the list updates live (Neon Realtime).
 - **My history:** list of own completions with date, time, on time / late, and filters by date range.
 - **Profile:** change name, phone, password.
 
@@ -262,7 +270,7 @@ The app is used on a tablet at the counter, often quickly, by busy staff. It mus
 ```
 app/
   (auth)/sign-in, sign-up, forgot-password, reset-password, pending, deactivated
-  auth/confirm/route.ts
+  api/auth/[...all]/route.ts   # Better Auth handler
   app/            # employee area (layout checks active employee)
   admin/          # admin area (layout checks admin)
   manifest.ts
@@ -270,13 +278,14 @@ components/
   ui/             # shadcn
   admin/ employee/ shared/
 lib/
-  supabase/ (client.ts, server.ts, middleware.ts)
+  auth/           # Better Auth server config, client helpers
+  db/             # Neon client, schema, RLS session helper
   time.ts         # store-timezone helpers, status calculation (pure, unit tested)
   validators/     # zod schemas
 server/
   actions/        # server actions
   queries/        # data access
-supabase/
+db/
   migrations/  seed.sql
 tests/
   unit/  e2e/
@@ -292,20 +301,23 @@ tests/
 - Design tokens (light/dark), font, base layout, `.env.example`, `README.md`, `DECISIONS.md`, `PROGRESS.md`.
 - **Done when:** `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run test` all pass; a styled placeholder home page renders in light and dark.
 
-### Phase 2 — Supabase and database
-- Set up Supabase project link and local dev (Supabase CLI).
-- Write migrations for all tables, triggers, `is_admin()`, the completion function, and RLS policies. Seed default settings, checklists and tasks.
-- Generate TypeScript types.
-- **Done when:** migrations apply cleanly from zero; RLS tests prove the rules in 3.2.
+### Phase 2 — Neon database
+- Create the Neon project in AWS US East 2 (Ohio). Set up a development branch and a local connection string.
+- Choose the database access layer (Neon serverless driver or a Neon-recommended ORM) per current docs, and record it in `DECISIONS.md`.
+- Write migrations for all app tables, triggers or functions, `is_admin()`, the completion function, and RLS policies. Seed default settings, checklists and tasks.
+- Generate TypeScript types from the schema.
+- **Done when:** migrations apply cleanly from zero on a fresh Neon branch; RLS tests prove the rules in 3.2.
 
 ### Phase 3 — Authentication
-- `@supabase/ssr` clients, session refresh in middleware/proxy (per current docs).
-- Sign in, sign up, email confirm, forgot/reset password, sign out.
-- Role/status routing and route protection on the server (layouts + middleware). Pending/deactivated screens.
+- Install Better Auth (latest) and mount its handler in `app/api/auth/[...all]/route.ts`. Store its tables in Neon with the migration tool the Better Auth docs recommend.
+- Choose and configure an email provider for verification and password reset. Record the choice in `DECISIONS.md`.
+- Add the database hook that creates the `profiles` row and sets role and status from `ADMIN_EMAIL`.
+- Sign in, sign up, email verify, forgot/reset password, sign out.
+- Role/status routing and route protection on the server (layouts + server checks in every action). Pending/deactivated screens.
 - **Done when:** admin email lands on `/admin`; a new sign-up lands on `/pending`; an employee cannot open any `/admin` URL; E2E tests cover these.
 
 ### Phase 4 — Employee dashboard
-- Today view, mark done flow (note/photo), undo window, realtime updates, my history, profile.
+- Today view, mark done flow (note/photo via Neon Object Storage), undo window, realtime updates (Neon Realtime), my history, profile.
 - `lib/time.ts` status logic with thorough unit tests (late, missed, midnight edge cases, timezone).
 - **Done when:** two browsers signed in as different employees see each other's check-offs live; times are server times; tests pass.
 
@@ -324,8 +336,8 @@ tests/
 - **Done when:** Chrome on Android shows "Install app"; PWABuilder accepts the URL; Lighthouse targets in 5.4 are met.
 
 ### Phase 8 — Quality, security and deploy
-- Full E2E suite (sign up → approve → mark done → report), accessibility checks (axe), security review (RLS, no service key in client bundle, Zod on every input, rate limits on auth per Supabase settings).
-- Deploy to Netlify with environment variables; configure Supabase auth redirect URLs for production.
+- Full E2E suite (sign up → approve → mark done → report), accessibility checks (axe), security review (RLS, no database URL or secrets in the client bundle, Zod on every input, rate limits on auth endpoints).
+- Deploy to Netlify with environment variables. Configure Better Auth's base URL and trusted origins, and the email links, for production.
 - Final `README.md`: setup, env vars, scripts, deploy steps, how to change the admin email.
 - **Done when:** production URL works end to end on a tablet.
 
