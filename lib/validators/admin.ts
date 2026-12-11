@@ -70,6 +70,9 @@ export const updateChecklistSchema = z.object({
   isActive: z.boolean(),
 });
 
+export const checklistIdOnlySchema = z.object({ checklistId: uuid });
+export const taskIdOnlySchema = z.object({ taskId: uuid });
+
 export const moveSchema = z.object({
   id: uuid,
   direction: z.enum(["up", "down"]),
@@ -99,7 +102,6 @@ const taskFieldsSchema = z.object({
 
 export const createTaskSchema = taskFieldsSchema.extend({ checklistId: uuid });
 export const updateTaskSchema = taskFieldsSchema.extend({ taskId: uuid });
-export const taskIdOnlySchema = z.object({ taskId: uuid });
 
 // Settings --------------------------------------------------------------------------------
 

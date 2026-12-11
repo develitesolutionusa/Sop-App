@@ -69,10 +69,10 @@ async function seedAuthUsers(c: PoolClient, users: [string, string][]): Promise<
 
 async function seedUsers(c: PoolClient): Promise<void> {
   await seedAuthUsers(c, [
-    ['admin-1', 'owner@test.local'],
-    ['emp-a', 'ali@test.local'],
-    ['emp-b', 'sam@test.local'],
-    ['pending-1', 'new@test.local'],
+    ["admin-1", "owner@test.local"],
+    ["emp-a", "ali@test.local"],
+    ["emp-b", "sam@test.local"],
+    ["pending-1", "new@test.local"],
   ]);
   await c.query(`
     insert into profiles (id, full_name, email, role, status) values
@@ -84,10 +84,7 @@ async function seedUsers(c: PoolClient): Promise<void> {
 }
 
 async function seededTaskIds(c: PoolClient, count: number): Promise<string[]> {
-  const result = await c.query(
-    "select id from tasks where archived_at is null order by sort_order limit $1",
-    [count],
-  );
+  const result = await c.query("select id from tasks order by sort_order limit $1", [count]);
   return result.rows.map((r) => String(r.id));
 }
 
@@ -170,17 +167,6 @@ describeDb("tasks and checklists", () => {
       await asOwner(c);
       const check = await c.query("select title from tasks where id = $1", [taskId]);
       expect(check.rows[0]?.title).not.toBe("Changed");
-    }));
-
-  it("an employee cannot read archived tasks", () =>
-    inTransaction(async (c) => {
-      await seedUsers(c);
-      const [taskId] = await seededTaskIds(c, 1);
-      await asOwner(c);
-      await c.query("update tasks set archived_at = now() where id = $1", [taskId]);
-      await asUser(c, "emp-a");
-      const result = await c.query("select id from tasks where id = $1", [taskId]);
-      expect(result.rowCount).toBe(0);
     }));
 
   it("an admin can edit a task", () =>

@@ -63,12 +63,20 @@ describe("computeTaskStatus", () => {
   });
 
   it("is pending before the grace deadline when not done", () => {
-    const result = computeTaskStatus({ ...base, now: at("2026-06-10T15:45:00.000Z"), completedAt: null });
+    const result = computeTaskStatus({
+      ...base,
+      now: at("2026-06-10T15:45:00.000Z"),
+      completedAt: null,
+    });
     expect(result.status).toBe("pending");
   });
 
   it("is missed one second after the grace deadline when not done", () => {
-    const result = computeTaskStatus({ ...base, now: at("2026-06-10T15:45:01.000Z"), completedAt: null });
+    const result = computeTaskStatus({
+      ...base,
+      now: at("2026-06-10T15:45:01.000Z"),
+      completedAt: null,
+    });
     expect(result.status).toBe("missed");
   });
 

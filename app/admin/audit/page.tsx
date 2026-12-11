@@ -162,15 +162,7 @@ function summarize(details: unknown): string {
   if ("from" in d && "to" in d) return `${String(d.from)} → ${String(d.to)}`;
   const after = d.after as Record<string, unknown> | undefined;
   if (after) {
-    const keys = [
-      "title",
-      "name",
-      "full_name",
-      "store_name",
-      "scheduled_time",
-      "is_active",
-      "archived_at",
-    ];
+    const keys = ["title", "name", "full_name", "store_name", "scheduled_time", "is_active"];
     return keys
       .filter((k) => k in after && after[k] !== null)
       .map((k) => `${k.replace(/_/g, " ")}: ${String(after[k])}`)

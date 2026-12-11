@@ -73,7 +73,7 @@ test.describe("sign-up and routing", () => {
     const adminEmail = process.env.ADMIN_EMAIL;
     test.skip(!adminEmail, "ADMIN_EMAIL is not set in the environment.");
     await page.goto("/sign-up");
-  await page.waitForLoadState("networkidle");
+    await page.waitForLoadState("networkidle");
     await page.getByLabel("Full name").fill("Impostor");
     await page.getByLabel("Email", { exact: true }).fill(adminEmail!);
     await page.getByLabel("Password", { exact: true }).fill(STRONG_PASSWORD);

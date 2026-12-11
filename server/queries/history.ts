@@ -53,8 +53,8 @@ export async function getMyHistory(
       )
     ).rows;
 
-    const today = (await client.query<{ today: string }>("select store_today()::text as today")).rows[0]
-      ?.today;
+    const today = (await client.query<{ today: string }>("select store_today()::text as today"))
+      .rows[0]?.today;
     if (!today) throw new Error("Could not read the store clock.");
 
     return rows.map((row) => {

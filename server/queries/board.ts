@@ -92,14 +92,15 @@ export async function getTodayBoard(userId: string): Promise<TodayBoard> {
         `select id, checklist_id, title, description, scheduled_time::text as scheduled_time,
                 requires_note, requires_photo
            from tasks
-          where archived_at is null and $1 = any (days_of_week)
+          where $1 = any (days_of_week)
           order by scheduled_time, sort_order, title`,
         [clock.dow],
       )
     ).rows;
 
-    const completions = (await client.query<CompletionRow>("select * from list_todays_completions()"))
-      .rows;
+    const completions = (
+      await client.query<CompletionRow>("select * from list_todays_completions()")
+    ).rows;
     const completionByTask = new Map(completions.map((c) => [c.task_id, c]));
 
     return {
@@ -150,7 +151,8 @@ export async function getTodayBoard(userId: string): Promise<TodayBoard> {
 // The store's current local date, from the database. Used for default date ranges.
 export async function getStoreToday(userId: string): Promise<string> {
   return withUserContext(userId, async (client) => {
-    const row = (await client.query<{ today: string }>("select store_today()::text as today")).rows[0];
+    const row = (await client.query<{ today: string }>("select store_today()::text as today"))
+      .rows[0];
     if (!row) throw new Error("Could not read the store clock.");
     return row.today;
   });

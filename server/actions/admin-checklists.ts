@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { withUserContext } from "@/lib/db/with-user";
 import {
+  checklistIdOnlySchema,
   createChecklistSchema,
   createTaskSchema,
   moveSchema,
@@ -75,6 +76,23 @@ export async function updateChecklist(input: unknown): Promise<ActionResult<{ id
   }
 }
 
+// Deletes a checklist and its tasks. Refused by the database when any task has a check-off.
+export async function deleteChecklist(input: unknown): Promise<ActionResult<null>> {
+  const parsed = checklistIdOnlySchema.safeParse(input);
+  if (!parsed.success) return notFound("This checklist could not be found.");
+
+  try {
+    const admin = await requireActiveAdmin();
+    await withUserContext(admin.id, (client) =>
+      client.query("select delete_checklist($1)", [parsed.data.checklistId]),
+    );
+    revalidateAdminPaths();
+    return { ok: true, data: null };
+  } catch (error) {
+    return toActionError(error, "deleteChecklist");
+  }
+}
+
 export async function moveChecklist(input: unknown): Promise<ActionResult<null>> {
   const parsed = moveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Choose a checklist to move." };
@@ -129,7 +147,7 @@ export async function createTask(input: unknown): Promise<ActionResult<{ id: str
   }
 }
 
-// Editing a task changes only the live task. Past check-offs keep the time and title they
+// Editing a task changes only the task itself. Past check-offs keep the time and title they
 // were made with (see record_completion), so earlier reports do not change.
 export async function updateTask(input: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = updateTaskSchema.safeParse(input);
@@ -143,7 +161,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<{ id: str
         `update tasks
             set title = $2, description = $3, scheduled_time = $4, days_of_week = $5,
                 requires_note = $6, requires_photo = $7, updated_at = now()
-          where id = $1 and archived_at is null`,
+          where id = $1`,
         [
           parsed.data.taskId,
           parsed.data.title,
@@ -155,7 +173,7 @@ export async function updateTask(input: unknown): Promise<ActionResult<{ id: str
         ],
       ),
     );
-    if (result.rowCount !== 1) return notFound("This task could not be found or is archived.");
+    if (result.rowCount !== 1) return notFound("This task could not be found.");
     revalidateAdminPaths();
     return { ok: true, data: { id: parsed.data.taskId } };
   } catch (error) {
@@ -163,27 +181,20 @@ export async function updateTask(input: unknown): Promise<ActionResult<{ id: str
   }
 }
 
-// Archives or restores a task. Archived tasks are hidden from employees but kept for reports.
-export async function setTaskArchived(
-  input: unknown,
-  archived: boolean,
-): Promise<ActionResult<{ id: string }>> {
+// Deletes a task. Refused by the database when it has a check-off.
+export async function deleteTask(input: unknown): Promise<ActionResult<null>> {
   const parsed = taskIdOnlySchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "This task could not be found." };
+  if (!parsed.success) return notFound("This task could not be found.");
 
   try {
     const admin = await requireActiveAdmin();
-    const result = await withUserContext(admin.id, (client) =>
-      client.query("update tasks set archived_at = $2, updated_at = now() where id = $1", [
-        parsed.data.taskId,
-        archived ? new Date().toISOString() : null,
-      ]),
+    await withUserContext(admin.id, (client) =>
+      client.query("select delete_task($1)", [parsed.data.taskId]),
     );
-    if (result.rowCount !== 1) return notFound("This task could not be found.");
     revalidateAdminPaths();
-    return { ok: true, data: { id: parsed.data.taskId } };
+    return { ok: true, data: null };
   } catch (error) {
-    return toActionError(error, "setTaskArchived");
+    return toActionError(error, "deleteTask");
   }
 }
 

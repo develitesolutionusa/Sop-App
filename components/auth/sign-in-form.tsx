@@ -28,9 +28,7 @@ export function SignInForm() {
       password: values.password,
     });
     if (error) {
-      setFormError(
-        "Email or password is not right. Try again, or reset your password.",
-      );
+      setFormError("Email or password is not right. Try again, or reset your password.");
       return;
     }
     toast.success("Signed in");

@@ -35,7 +35,12 @@ export default function HomePage() {
             task and when. Sign in to get started.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Button nativeButton={false} render={<Link href="/sign-in" />} size="lg" className="min-h-11 px-6 text-base">
+            <Button
+              nativeButton={false}
+              render={<Link href="/sign-in" />}
+              size="lg"
+              className="min-h-11 px-6 text-base"
+            >
               Sign in
             </Button>
           </div>

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { TaskArchiveButton } from "@/components/admin/task-archive-button";
 import { TaskForm } from "@/components/admin/task-form";
 import { getChecklistName, getTask } from "@/server/queries/admin";
 import { requireRole } from "@/server/queries/profile";
@@ -28,40 +27,19 @@ export default async function EditTaskPage({ params }: { params: Params }) {
       </Link>
       <h1 className="text-3xl font-semibold tracking-tight">Edit task</h1>
 
-      {task.archived ? (
-        <div className="flex flex-col gap-4 rounded-2xl border border-dashed border-border p-6">
-          <p className="text-base">
-            This task is archived, so staff cannot see it. Restore it to make changes.
-          </p>
-          <div>
-            <TaskArchiveButton taskId={task.id} title={task.title} archived />
-          </div>
-        </div>
-      ) : (
-        <>
-          <TaskForm
-            mode="edit"
-            taskId={task.id}
-            checklistName={checklistName}
-            initial={{
-              title: task.title,
-              description: task.description ?? "",
-              scheduledTime: task.scheduledTime,
-              daysOfWeek: task.daysOfWeek,
-              requiresNote: task.requiresNote,
-              requiresPhoto: task.requiresPhoto,
-            }}
-          />
-          <div className="flex flex-col gap-3 border-t border-border pt-6">
-            <p className="text-base text-muted-foreground">
-              Archiving hides the task from staff. Its past check-offs stay in every report.
-            </p>
-            <div>
-              <TaskArchiveButton taskId={task.id} title={task.title} archived={false} />
-            </div>
-          </div>
-        </>
-      )}
+      <TaskForm
+        mode="edit"
+        taskId={task.id}
+        checklistName={checklistName}
+        initial={{
+          title: task.title,
+          description: task.description ?? "",
+          scheduledTime: task.scheduledTime,
+          daysOfWeek: task.daysOfWeek,
+          requiresNote: task.requiresNote,
+          requiresPhoto: task.requiresPhoto,
+        }}
+      />
     </main>
   );
 }

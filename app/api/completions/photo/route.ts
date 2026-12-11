@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   // Only tasks that are active and require a photo accept uploads.
   const requiresPhoto = await withUserContext(profile.id, async (client) => {
     const result = await client.query<{ requires_photo: boolean }>(
-      "select requires_photo from tasks where id = $1 and archived_at is null",
+      "select requires_photo from tasks where id = $1",
       [taskParsed.data],
     );
     return result.rows[0]?.requires_photo ?? null;

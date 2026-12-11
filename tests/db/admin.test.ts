@@ -50,7 +50,7 @@ async function seedChecklist(c: PoolClient): Promise<{ checklistId: string; task
 
 async function orderOf(c: PoolClient, checklistId: string): Promise<string[]> {
   const result = await c.query<{ title: string }>(
-    "select title from tasks where checklist_id = $1 and archived_at is null order by sort_order",
+    "select title from tasks where checklist_id = $1 order by sort_order",
     [checklistId],
   );
   return result.rows.map((r) => r.title);
@@ -145,7 +145,7 @@ describe("admin edits are audited", () => {
       expect(log.rows.map((r) => r.action)).toEqual(["employee.updated"]);
     }));
 
-  it("creating, editing and archiving a task each write an audit row", () =>
+  it("creating and editing a task each write an audit row", () =>
     inTransaction(async (c) => {
       await seedUsers(c);
       await asUser(c, "admin-1");
@@ -160,18 +160,13 @@ describe("admin edits are audited", () => {
       );
       const taskId = created.rows[0]!.id;
       await c.query("update tasks set title = 'Mop floor' where id = $1", [taskId]);
-      await c.query("update tasks set archived_at = now() where id = $1", [taskId]);
 
       await asOwner(c);
       const log = await c.query(
         "select action from audit_log where entity = 'task' and entity_id = $1 order by id",
         [taskId],
       );
-      expect(log.rows.map((r) => r.action)).toEqual([
-        "task.created",
-        "task.updated",
-        "task.archived",
-      ]);
+      expect(log.rows.map((r) => r.action)).toEqual(["task.created", "task.updated"]);
     }));
 
   it("an employee cannot edit tasks or move them", () =>
@@ -245,5 +240,77 @@ describe("task edits never change past check-offs", () => {
         [completionId],
       );
       expect(snapshot.rows[0]).toEqual({ t: "10:30:00", title: "First" });
+    }));
+});
+
+describe("deleting checklists and tasks", () => {
+  it("the owner can delete a task with no check-offs, and the delete is audited", () =>
+    inTransaction(async (c) => {
+      await seedUsers(c);
+      await asOwner(c);
+      const { taskIds } = await seedChecklist(c);
+      await asUser(c, "admin-1");
+      await c.query("select delete_task($1)", [taskIds[0]]);
+
+      await asOwner(c);
+      const left = await c.query("select id from tasks where id = $1", [taskIds[0]]);
+      expect(left.rowCount).toBe(0);
+      const log = await c.query("select action from audit_log where entity_id = $1", [taskIds[0]]);
+      expect(log.rows.at(-1)?.action).toBe("task.deleted");
+    }));
+
+  it("a task with a check-off cannot be deleted, so its report history stays", () =>
+    inTransaction(async (c) => {
+      await seedUsers(c);
+      await asOwner(c);
+      const { taskIds } = await seedChecklist(c);
+      await asUser(c, "emp-a");
+      await c.query("select id from record_completion($1, null, null)", [taskIds[0]]);
+
+      await asUser(c, "admin-1");
+      const result = await attempt(c, "select delete_task($1)", [taskIds[0]]);
+      expect(result.ok).toBe(false);
+
+      await asOwner(c);
+      const left = await c.query("select id from tasks where id = $1", [taskIds[0]]);
+      expect(left.rowCount).toBe(1);
+    }));
+
+  it("the owner can delete a checklist with no check-offs, together with its tasks", () =>
+    inTransaction(async (c) => {
+      await seedUsers(c);
+      await asOwner(c);
+      const { checklistId } = await seedChecklist(c);
+      await asUser(c, "admin-1");
+      await c.query("select delete_checklist($1)", [checklistId]);
+
+      await asOwner(c);
+      const lists = await c.query("select id from checklists where id = $1", [checklistId]);
+      const tasks = await c.query("select id from tasks where checklist_id = $1", [checklistId]);
+      expect(lists.rowCount).toBe(0);
+      expect(tasks.rowCount).toBe(0);
+    }));
+
+  it("a checklist whose tasks have check-offs cannot be deleted", () =>
+    inTransaction(async (c) => {
+      await seedUsers(c);
+      await asOwner(c);
+      const { checklistId, taskIds } = await seedChecklist(c);
+      await asUser(c, "emp-a");
+      await c.query("select id from record_completion($1, null, null)", [taskIds[0]]);
+
+      await asUser(c, "admin-1");
+      const result = await attempt(c, "select delete_checklist($1)", [checklistId]);
+      expect(result.ok).toBe(false);
+    }));
+
+  it("an employee cannot delete a task", () =>
+    inTransaction(async (c) => {
+      await seedUsers(c);
+      await asOwner(c);
+      const { taskIds } = await seedChecklist(c);
+      await asUser(c, "emp-a");
+      const result = await attempt(c, "select delete_task($1)", [taskIds[0]]);
+      expect(result.ok).toBe(false);
     }));
 });

@@ -24,7 +24,9 @@ export async function sendEmail(message: OutgoingEmail): Promise<void> {
 
   if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS || !env.EMAIL_FROM) {
     if (process.env.NODE_ENV === "production") {
-      throw new Error("Email is not configured. Set SMTP_HOST, SMTP_USER, SMTP_PASS and EMAIL_FROM.");
+      throw new Error(
+        "Email is not configured. Set SMTP_HOST, SMTP_USER, SMTP_PASS and EMAIL_FROM.",
+      );
     }
     console.info(`[dev email] to=${message.to} subject="${message.subject}"\n${message.text}`);
     return;

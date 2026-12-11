@@ -28,7 +28,11 @@ function firstOpenTask(page: Page) {
   return page.getByRole("button", { name: /^Mark done: / }).first();
 }
 
-test("one employee's check-off appears live on another employee's screen", async ({ browser }: { browser: Browser }) => {
+test("one employee's check-off appears live on another employee's screen", async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
   test.setTimeout(120_000);
   const suffix = Math.random().toString(36).slice(2, 7);
   const nameA = `Ali ${suffix}`;

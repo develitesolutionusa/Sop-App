@@ -36,7 +36,11 @@ export function storeLocalToInstant(storeDate: string, time: string, timezone: s
 // - Not completed and the grace period has passed (or the store day is over): missed.
 // - Otherwise: pending.
 export function computeTaskStatus(input: StatusInput): TaskStatusResult {
-  const scheduledAt = storeLocalToInstant(input.storeDate, input.scheduledTime, input.storeTimezone);
+  const scheduledAt = storeLocalToInstant(
+    input.storeDate,
+    input.scheduledTime,
+    input.storeTimezone,
+  );
   const deadline = new Date(scheduledAt.getTime() + input.graceMinutes * MS_PER_MINUTE);
 
   if (input.completedAt) {
@@ -49,7 +53,8 @@ export function computeTaskStatus(input: StatusInput): TaskStatusResult {
   }
 
   const dayOver = input.storeDate < input.todayStoreDate;
-  const graceOver = input.storeDate === input.todayStoreDate && input.now.getTime() > deadline.getTime();
+  const graceOver =
+    input.storeDate === input.todayStoreDate && input.now.getTime() > deadline.getTime();
   return {
     status: dayOver || graceOver ? "missed" : "pending",
     scheduledAt,

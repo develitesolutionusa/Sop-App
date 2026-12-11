@@ -14,7 +14,7 @@ export default async function AdminHomePage() {
       title: "Employees",
       text: pending > 0 ? `${pending} waiting for approval` : "Approve, deactivate and edit staff.",
     },
-    { href: "/admin/checklists", title: "Checklists", text: "Add, reorder and archive tasks." },
+    { href: "/admin/checklists", title: "Checklists", text: "Add and edit tasks." },
     { href: "/admin/settings", title: "Settings", text: "Store name, timezone and time limits." },
     { href: "/admin/audit", title: "Audit log", text: "Every change and undo, with who and when." },
   ];

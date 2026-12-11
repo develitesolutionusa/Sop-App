@@ -166,7 +166,6 @@ export type AdminTask = {
   requiresNote: boolean;
   requiresPhoto: boolean;
   sortOrder: number;
-  archived: boolean;
 };
 
 export type AdminChecklist = {
@@ -177,7 +176,7 @@ export type AdminChecklist = {
   tasks: AdminTask[];
 };
 
-// Every checklist, with its tasks including archived ones (shown separately in the UI).
+// Every checklist, with all of its tasks.
 export async function listChecklistsWithTasks(userId: string): Promise<AdminChecklist[]> {
   return withUserContext(userId, async (client) => {
     const lists = await client.query<{
@@ -198,10 +197,9 @@ export async function listChecklistsWithTasks(userId: string): Promise<AdminChec
       requires_note: boolean;
       requires_photo: boolean;
       sort_order: number;
-      archived_at: Date | null;
     }>(
       `select id, checklist_id, title, description, scheduled_time::text as scheduled_time,
-              days_of_week, requires_note, requires_photo, sort_order, archived_at
+              days_of_week, requires_note, requires_photo, sort_order
          from tasks
         order by sort_order, created_at, id`,
     );
@@ -223,7 +221,6 @@ export async function listChecklistsWithTasks(userId: string): Promise<AdminChec
           requiresNote: t.requires_note,
           requiresPhoto: t.requires_photo,
           sortOrder: t.sort_order,
-          archived: t.archived_at !== null,
         })),
     }));
   });
