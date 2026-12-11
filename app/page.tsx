@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CalendarClock, ClipboardCheck, Sunrise } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -34,8 +35,8 @@ export default function HomePage() {
             task and when. Sign in to get started.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Button size="lg" className="min-h-11 px-6 text-base" disabled>
-              Sign in (coming in Phase 3)
+            <Button nativeButton={false} render={<Link href="/sign-in" />} size="lg" className="min-h-11 px-6 text-base">
+              Sign in
             </Button>
           </div>
         </section>
