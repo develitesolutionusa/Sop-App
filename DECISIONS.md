@@ -42,3 +42,22 @@ Log of technical choices and any place where the docs differed from AGENTS.md.
 - **Functions and AI Gateway: not used.**
 - Because Neon has no `auth.uid()`, authorization is enforced in the Next.js server layer, with RLS driven by per-transaction session settings. Confirm the pattern in Phase 2.
 - AGENTS.md updated to match. Its earlier Supabase references were replaced.
+
+## Phase 2 — Neon database
+
+- **Access layer: `@neondatabase/serverless` with plain SQL migrations.** No ORM. Migrations are hand-written SQL in `db/migrations/`, applied by `scripts/db-migrate.mjs` (`npm run db:migrate`). Each file runs once, in a transaction, and is recorded in `schema_migrations`. Reasons: RLS, security definer functions and partial indexes are easier to read and review in SQL. Revisit an ORM only if the query layer grows.
+- **Generated TypeScript types are not done yet.** With raw SQL there is nothing to generate from. Types for query results will be written next to the queries in Phase 4, or a generator will be chosen then.
+- **Roles.** `app_user` is a `NOLOGIN` role that owns no tables. All app access uses it through `set role` or a login role that is a member of it. The migration owner (`neondb_owner`) is granted membership in 0005 so the tests can switch roles. A dedicated `LOGIN` role for the running app, with its own password, is set up in Phase 3.
+- **Per-request identity.** The server runs `select set_config('app.user_id', '<id>', true)` inside each transaction. RLS policies and helpers (`current_app_user_id()`, `is_admin()`, `is_active_user()`) read that value.
+- **Writes go through functions.** Completions (`record_completion`), undo (`undo_completion`), approval (`set_profile_status`) and profile creation (`create_profile`) are `security definer` functions. They check the caller, write the audit log, and are granted only to `app_user`. Column grants stop the app role writing `profiles.role`, `profiles.status` or approval fields directly.
+- **Admin email.** Stored in `app_private_config` by the migration runner, from `ADMIN_EMAIL`. The app role has no access to that table.
+- **Admin grant needs a verified email.** `create_profile` makes a user admin only when `p_email_verified` is true and the email matches the stored admin email. Phase 3 must call it again after email verification, and must not trust unverified sign-ups.
+- **Profile ids are text.** `profiles.id` does not yet reference Better Auth's `user` table, because that table does not exist until Phase 3. The foreign key is added in the Phase 3 migration.
+- **Database tests.** `tests/db/rls.test.ts` (23 tests) run through `npm run test:db` with the `vmThreads` pool. Each test is a transaction that is rolled back. They cover the 3.2 rules, function checks, the undo window, the unique active check-off, admin-only functions and the audit log.
+- **Migration runner.** `scripts/db-migrate.mjs` loads `.env.local` through `node --env-file-if-exists`. Re-running is safe.
+
+## Open items for Phase 2
+
+- **Apply from zero on a fresh branch** (Done-when). Not run yet. It needs a new Neon branch, and I'd rather confirm that before creating one.
+- **Rotate the database password.** The connection string was pasted into chat, so treat it as exposed.
+- **Email uniqueness.** `profiles.email` is unique. An unverified sign-up using the owner's email could block the owner from registering. Phase 3 must handle this, probably by reserving the admin email or by checking verification first.
