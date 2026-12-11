@@ -15,7 +15,10 @@ export type CurrentProfile = ProfileAccess & {
 // Returns the signed-in user's profile, or null when there is no valid session.
 // Verifies the session on the server every time; cookies alone are never trusted.
 export async function getCurrentProfile(): Promise<CurrentProfile | null> {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // Read request headers first. This is a request-time API, so the route renders per request
+  // and the auth/database code below never runs during prerendering.
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
 
   const userId = session.user.id;
