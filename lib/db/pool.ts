@@ -1,7 +1,8 @@
 import { Pool } from "pg";
 
 // One pool per process. The cache on globalThis stops Next.js dev hot reloads
-// from opening a new pool on every edit.
+// from opening a new pool on every edit. The pool is created on first use, not at
+// import time, so `next build` can load route modules without DATABASE_URL.
 const globalForDb = globalThis as unknown as { sopPgPool?: Pool };
 
 function createPool(): Pool {
@@ -12,8 +13,9 @@ function createPool(): Pool {
   return new Pool({ connectionString, max: 5 });
 }
 
-export const pool: Pool = globalForDb.sopPgPool ?? createPool();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.sopPgPool = pool;
+export function getPool(): Pool {
+  if (!globalForDb.sopPgPool) {
+    globalForDb.sopPgPool = createPool();
+  }
+  return globalForDb.sopPgPool;
 }

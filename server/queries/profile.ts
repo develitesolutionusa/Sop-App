@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 import { withUserContext } from "@/lib/db/with-user";
 import { destinationFor, type ProfileAccess } from "@/lib/auth/destination";
 
@@ -15,7 +15,7 @@ export type CurrentProfile = ProfileAccess & {
 // Returns the signed-in user's profile, or null when there is no valid session.
 // Verifies the session on the server every time; cookies alone are never trusted.
 export async function getCurrentProfile(): Promise<CurrentProfile | null> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) return null;
 
   const userId = session.user.id;
