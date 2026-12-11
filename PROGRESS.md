@@ -4,7 +4,7 @@
 
 Next.js 16 app with TypeScript strict, Tailwind 4, shadcn/ui, brand light and dark tokens, Lexend font, theme toggle, placeholder home page, Prettier, Husky and lint-staged, Vitest and Playwright. See `DECISIONS.md`.
 
-## Phase 2 — Neon database (in progress)
+## Phase 2 — Neon database (complete)
 
 ### What was built
 
@@ -24,7 +24,7 @@ Next.js 16 app with TypeScript strict, Tailwind 4, shadcn/ui, brand light and da
 
 ### Open questions
 
-- Apply the migrations from zero on a fresh Neon branch (the Phase 2 Done-when check). I haven't done this yet. Shall I create the branch?
+- Fresh-database check: all migrations applied from zero to a new Neon project (zero-check, AWS US East 2), and all 23 database tests passed there. It was a separate project, not a branch.
 - The database password was pasted into chat. Rotate it in the Neon console and update `.env.local`.
 - Email uniqueness and admin email verification need handling in Phase 3. See `DECISIONS.md`.
-- Phase 2 is not complete until the fresh-branch check passes.
+- Phase 2 is complete once the password rotation and the Phase 3 `sop_app` login role are done.
