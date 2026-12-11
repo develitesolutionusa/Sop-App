@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getAuth } from "@/lib/auth";
 import { withUserContext } from "@/lib/db/with-user";
 import { destinationFor, type ProfileAccess } from "@/lib/auth/destination";
+import { AccessError } from "@/server/actions/errors";
 
 export type CurrentProfile = ProfileAccess & {
   id: string;
@@ -51,6 +52,24 @@ export async function requireRole(required: "admin" | "employee"): Promise<Curre
   const profile = await getCurrentProfile();
   if (!profile || profile.status !== "active" || profile.role !== required) {
     redirect(destinationFor(profile));
+  }
+  return profile;
+}
+
+// Used by server actions. Throws unless the caller is an active user (any role).
+export async function requireActiveProfile(): Promise<CurrentProfile> {
+  const profile = await getCurrentProfile();
+  if (!profile || profile.status !== "active") {
+    throw new AccessError("Your account is not active.");
+  }
+  return profile;
+}
+
+// Used by admin server actions. Throws unless the caller is the active owner.
+export async function requireActiveAdmin(): Promise<CurrentProfile> {
+  const profile = await requireActiveProfile();
+  if (profile.role !== "admin") {
+    throw new AccessError("Only the owner can make this change.");
   }
   return profile;
 }

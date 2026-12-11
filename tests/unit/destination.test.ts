@@ -14,8 +14,8 @@ describe("destinationFor", () => {
     expect(destinationFor({ role: "employee", status: "active" })).toBe("/app");
   });
 
-  it("sends a pending employee to the waiting screen", () => {
-    expect(destinationFor({ role: "employee", status: "pending" })).toBe("/pending");
+  it("sends a pending employee back to sign-in", () => {
+    expect(destinationFor({ role: "employee", status: "pending" })).toBe("/sign-in");
   });
 
   it("sends a deactivated employee to the deactivated screen", () => {

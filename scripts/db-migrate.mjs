@@ -1,13 +1,14 @@
 // Applies db/migrations/*.sql in order (each file once, in a transaction),
 // stores ADMIN_EMAIL in the private config table, then runs db/seed.sql.
+// Runs as the owner (DATABASE_MIGRATE_URL), falling back to DATABASE_URL when unset.
 // Usage: node --env-file-if-exists=.env.local scripts/db-migrate.mjs
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "@neondatabase/serverless";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_MIGRATE_URL ?? process.env.DATABASE_URL;
 if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set. Add it to .env.local (see .env.example).");
+  throw new Error("DATABASE_MIGRATE_URL is not set. Add it to .env.local (see .env.example).");
 }
 
 const migrationsDir = path.join(process.cwd(), "db", "migrations");

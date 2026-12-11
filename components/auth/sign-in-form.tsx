@@ -29,9 +29,7 @@ export function SignInForm() {
     });
     if (error) {
       setFormError(
-        error.status === 403
-          ? "Confirm your email first. Check your inbox for the link."
-          : "Email or password is not right. Try again, or reset your password.",
+        "Email or password is not right. Try again, or reset your password.",
       );
       return;
     }

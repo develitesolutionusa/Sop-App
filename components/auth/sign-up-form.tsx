@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,7 +12,7 @@ import { signUpSchema, type SignUpInput } from "@/lib/validators/auth";
 
 export function SignUpForm() {
   const [formError, setFormError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const router = useRouter();
   const {
     register,
     handleSubmit,
@@ -28,26 +29,18 @@ export function SignUpForm() {
     });
     if (error) {
       setFormError(
-        error.status === 422 || error.code === "USER_ALREADY_EXISTS"
-          ? "An account with this email already exists. Sign in instead."
-          : "We could not create your account. Check your details and try again.",
+        error.status === 403
+          ? "This email cannot be used to sign up. Sign in instead."
+          : error.status === 422 || error.code === "USER_ALREADY_EXISTS"
+            ? "An account with this email already exists. Sign in instead."
+            : "We could not create your account. Check your details and try again.",
       );
       return;
     }
-    setDone(true);
+    // Signing up signs the user in. /go sends them to the sign-in until the owner approves.
+    router.push("/go");
+    router.refresh();
   });
-
-  if (done) {
-    return (
-      <div role="status" className="flex flex-col gap-3 text-base">
-        <p className="font-medium">Check your email to confirm your account.</p>
-        <p className="text-muted-foreground">
-          After you confirm, wait for the owner to approve your account. You will see a waiting
-          screen until then.
-        </p>
-      </div>
-    );
-  }
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">

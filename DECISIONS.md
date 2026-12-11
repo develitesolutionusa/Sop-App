@@ -67,7 +67,7 @@ Log of technical choices and any place where the docs differed from AGENTS.md.
 - **Better Auth 1.7.30 with `pg` Pool.** Config in `lib/auth.ts`, route handler in `app/api/auth/[...all]/route.ts`, client in `lib/auth-client.ts` with `inferAdditionalFields` for the `phone` field. Tables are created with `npx auth@latest migrate --yes --config lib/auth.ts`, which must run before `npm run db:migrate` (migration 0006 links `profiles.id` to `"user"(id)`).
 - **Profile creation through database functions.** `databaseHooks.user.create.after` calls `create_profile(..., false)`. `emailVerification.afterEmailVerification` calls it again with `true`. The admin is granted only when the email is verified and matches the stored admin email. The admin path therefore cannot be reached by an unverified sign-up.
 - **Session verification on the server.** `server/queries/profile.ts` calls `auth.api.getSession` on every request, then loads the profile through `withUserContext`, which sets the app role and `app.user_id` for RLS. `proxy.ts` only checks that a session cookie exists, as an optimistic redirect. Layouts (`app/admin/layout.tsx`, `app/app/layout.tsx`) run the real role check.
-- **Routing.** `lib/auth/destination.ts` is a pure function: no session goes to sign-in, deactivated to `/deactivated`, pending to `/pending`, admin to `/admin`, employee to `/app`. `/go` applies it after sign-in.
+- **Routing.** `lib/auth/destination.ts` is a pure function: no session goes to sign-in, deactivated to `/deactivated`, pending to `/sign-in`, admin to `/admin`, employee to `/app`. `/go` applies it after sign-in.
 - **Next.js 16 uses `proxy.ts`** (replaces `middleware.ts`), exporting `proxy`.
 - **Email transport: SMTP via `nodemailer`** (latest). `lib/email/send-email.ts` uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` (server only). Gmail works with an app password. Without `SMTP_HOST`, development prints to the console and production throws. Errors log only the error class, since SMTP error text can echo credentials or the recipient. Gmail's sending limits suit this app's volume, but a dedicated provider would be better if volume grows.
 - **Better Auth options not confirmed in the docs:** `minPasswordLength` and `autoSignIn` (placement unconfirmed), and whether a session exists inside `user.create.after`. Password rules are enforced by the Zod schema in `lib/validators/auth.ts` (10+ characters, a letter and a number), not by Better Auth.
@@ -80,3 +80,14 @@ Log of technical choices and any place where the docs differed from AGENTS.md.
 - **Email uniqueness** (from Phase 2). An unverified sign-up with the owner's email can block the owner. Not handled yet.
 - **Playwright E2E** for sign-up, approval, employee blocked from `/admin`. Not written yet.
 - **HTTP flow test** (sign-up, verify, sign-in, role routing) is blocked: port 3000 is held by an older dev server (PID 11304), and Next allows only one dev server per project.
+
+## Phase 5 — Admin: employees, checklists, tasks, settings
+
+- **Audit by trigger, not by app code.** `audit_row_change` (checklists, tasks, settings) and `audit_profile_change` (employee name and phone) run as security definer and write `audit_log`. Admin edits go through direct table writes limited by RLS and column grants, so a write cannot skip the audit log.
+- **Named approval actions.** `set_profile_status` replaces the 0004 version. It writes `employee.approved`, `employee.rejected`, `employee.deactivated` or `employee.reactivated`, and rejects `pending` as a target and a repeat change.
+- **Reject means deactivated.** There is no separate "rejected" status in the schema, so a rejected sign-up sees the "Account deactivated" screen.
+- **Up and down buttons instead of drag.** AGENTS.md asks for drag to reorder. Buttons were chosen because they work the same with touch, keyboard and screen readers. `move_task` and `move_checklist` renumber in steps of 10 so the order stays distinct.
+- **Edits do not rewrite history.** `record_completion` copies the task's time and title into the check-off. Editing a task later leaves past check-offs unchanged, and a DB test checks this.
+- **Profile ids are text.** Employee routes accept any non-empty id up to 100 characters, not uuids, because Better Auth ids are text.
+- **Server-only access errors.** `AccessError` in `server/actions/errors.ts` carries messages for people through `toActionError`, so owner-only and inactive-account messages are not replaced with the generic error.
+- **Shared DB test helpers.** `tests/db/harness.ts` is used by `admin.test.ts`. `rls.test.ts` still has its own copy. Switching it to the shared file is a small follow-up.
