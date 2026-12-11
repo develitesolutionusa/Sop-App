@@ -7,6 +7,6 @@ export type ProfileAccess = {
 export function destinationFor(profile: ProfileAccess | null): string {
   if (!profile) return "/sign-in";
   if (profile.status === "deactivated") return "/deactivated";
-  if (profile.status === "pending") return "/pending";
+  if (profile.status === "pending") return "/sign-in";
   return profile.role === "admin" ? "/admin" : "/app";
 }

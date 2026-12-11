@@ -5,7 +5,8 @@
 import { Pool, type PoolClient } from "@neondatabase/serverless";
 import { afterAll, describe, expect, it } from "vitest";
 
-const databaseUrl = process.env.DATABASE_URL;
+// Tests switch roles and write fixtures as the owner, so they use the owner connection.
+const databaseUrl = process.env.DATABASE_MIGRATE_URL ?? process.env.DATABASE_URL;
 const pool = databaseUrl ? new Pool({ connectionString: databaseUrl }) : null;
 
 afterAll(async () => {
@@ -55,7 +56,24 @@ async function asOwner(c: PoolClient): Promise<void> {
   await c.query("reset role");
 }
 
+// profiles.id references Better Auth's "user" table (migration 0006), so each test user
+// needs an auth row first.
+async function seedAuthUsers(c: PoolClient, users: [string, string][]): Promise<void> {
+  for (const [id, email] of users) {
+    await c.query(
+      'insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values ($1, $2, $3, true, now(), now())',
+      [id, id, email],
+    );
+  }
+}
+
 async function seedUsers(c: PoolClient): Promise<void> {
+  await seedAuthUsers(c, [
+    ['admin-1', 'owner@test.local'],
+    ['emp-a', 'ali@test.local'],
+    ['emp-b', 'sam@test.local'],
+    ['pending-1', 'new@test.local'],
+  ]);
   await c.query(`
     insert into profiles (id, full_name, email, role, status) values
       ('admin-1', 'Owner', 'owner@test.local', 'admin', 'active'),
@@ -349,10 +367,17 @@ describeDb("account creation", () => {
   it("a verified admin email becomes an active admin; other emails stay pending", () =>
     inTransaction(async (c) => {
       await asOwner(c);
-      const config = await c.query(
-        "select value from app_private_config where key = 'admin_email'",
-      );
-      const adminEmail = String(config.rows[0]?.value);
+      // Use a test admin address inside this rolled-back transaction, so the real owner
+      // account (which may already exist in this database) is not touched.
+      const adminEmail = "owner-test@test.local";
+      await c.query("update app_private_config set value = $1 where key = 'admin_email'", [
+        adminEmail,
+      ]);
+
+      await seedAuthUsers(c, [
+        ["new-1", "someone@test.local"],
+        ["owner-x", adminEmail],
+      ]);
 
       await c.query("set local role app_user");
       const pending = await c.query(

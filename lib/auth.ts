@@ -1,21 +1,30 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { getPool } from "@/lib/db/pool";
+import { withUserContext } from "@/lib/db/with-user";
 import { sendEmail } from "@/lib/email/send-email";
 
-// Creates or updates the app profile row through the database function, which
-// decides the role. The admin is granted only after a verified email (see 0004).
+// Creates the app profile row through the database function, which decides the role.
 async function upsertProfile(
   user: { id: string; email: string; name: string; phone?: string | null },
   emailVerified: boolean,
 ): Promise<void> {
-  await getPool().query("select * from create_profile($1, $2, $3, $4, $5)", [
-    user.id,
-    user.email,
-    user.name,
-    user.phone ?? null,
-    emailVerified,
-  ]);
+  // Runs as the app role (withUserContext), because create_profile is granted to app_user only.
+  await withUserContext(user.id, (client) =>
+    client.query("select * from create_profile($1, $2, $3, $4, $5)", [
+      user.id,
+      user.email,
+      user.name,
+      user.phone ?? null,
+      emailVerified,
+    ]),
+  );
+}
+
+function isReservedAdminEmail(email: string): boolean {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  return Boolean(adminEmail) && email.trim().toLowerCase() === adminEmail?.trim().toLowerCase();
 }
 
 // Built on first use so that importing this module (for example during `next build`)
@@ -32,7 +41,6 @@ function createAuth() {
     },
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         await sendEmail({
@@ -42,25 +50,23 @@ function createAuth() {
         });
       },
     },
-    emailVerification: {
-      sendOnSignUp: true,
-      autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url }) => {
-        await sendEmail({
-          to: user.email,
-          subject: "Confirm your email",
-          text: `Confirm your email to finish signing up:\n${url}`,
-        });
-      },
-      afterEmailVerification: async (user) => {
-        await upsertProfile(user, true);
-      },
-    },
     databaseHooks: {
       user: {
         create: {
+          // The owner's email is reserved. Without this, a stranger could register it first
+          // and block the owner. Set ADMIN_SIGNUP_ENABLED=true only for the first sign-up
+          // on a new database, then remove it. See DECISIONS.md.
+          before: async (user) => {
+            if (isReservedAdminEmail(user.email) && process.env.ADMIN_SIGNUP_ENABLED !== "true") {
+              throw new APIError("FORBIDDEN", {
+                message: "This email is reserved for the store owner. Sign in instead.",
+              });
+            }
+          },
+          // Signing up does not verify the email, so only the reserved owner address can
+          // become admin here (the before hook allows it only when ADMIN_SIGNUP_ENABLED=true).
           after: async (user) => {
-            await upsertProfile(user, false);
+            await upsertProfile(user, isReservedAdminEmail(user.email));
           },
         },
       },

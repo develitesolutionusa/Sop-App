@@ -15,9 +15,11 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/db-migrate.mjs",
-    "test:db": "node --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run --config vitest.db.config.mts"
+    "test:db": "node --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run --config vitest.db.config.mts",
+    "db:set-app-password": "node --env-file-if-exists=.env.local scripts/set-app-password.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@base-ui/react": "^1.9.0",
     "@hookform/resolvers": "^7.0.13",
     "@neondatabase/serverless": "^1.2.2",

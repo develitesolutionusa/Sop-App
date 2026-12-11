@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const phonePattern = /^[0-9+()\-\s]{7,20}$/;
+export const phonePattern = /^[0-9+()\-\s]{7,20}$/;
 
 export const passwordSchema = z
   .string()
