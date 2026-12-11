@@ -1,12 +1,7 @@
 import type { ReactNode } from "react";
-import { requireRole } from "@/server/queries/profile";
+import { RoleGate } from "@/components/shared/role-gate";
 
-// Every page under /admin checks the session and role on the server.
-// The session is read from request headers, so this segment is dynamic by design.
-// `instant = false` lets it block on the server instead of failing prerender validation.
-export const instant = false;
-
-export default async function AdminLayout({ children }: { children: ReactNode }) {
-  await requireRole("admin");
-  return <>{children}</>;
+// Every page under /admin is protected by the server-side admin check in RoleGate.
+export default function AdminLayout({ children }: { children: ReactNode }) {
+  return <RoleGate role="admin">{children}</RoleGate>;
 }
